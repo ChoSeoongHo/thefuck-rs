@@ -21,4 +21,22 @@ rustc-ice-*.txt
 #  be found at https://github.com/github/gitignore/blob/main/Global/JetBrains.gitignore
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
-#.idea/
+.idea/
+*.iml
+
+# Other editors
+.vscode/
+.fleet/
+.zed/
+*.swp
+*~
+
+# OS metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Python caches from the dev/ harnesses
+__pycache__/
+*.py[cod]
+.pytest_cache/
