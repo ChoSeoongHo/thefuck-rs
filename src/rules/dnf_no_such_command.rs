@@ -1,0 +1,255 @@
+//! Port of `thefuck/rules/dnf_no_such_command.py`.
+
+use crate::prelude::*;
+use crate::specific::dnf_available;
+
+const REGEX: &str = r"No such command: (.*)\.";
+
+fn match_(command: &Command) -> bool {
+    sudo_support(command, |command| {
+        for_app(command, &["dnf"], |command| command.output().to_lowercase().contains("no such command"))
+    })
+}
+
+fn parse_operations(help_text_lines: &str) -> Vec<String> {
+    pyre::findall_flags(r"^([a-z-]+) +", help_text_lines, pyre::MULTILINE)
+}
+
+fn get_operations() -> Vec<String> {
+    let spec = os::ProcSpec::new(&["dnf", "--help"]).stderr(os::Stdio::Pipe);
+    let out = os::run(&spec).unwrap_or_else(|e| os::raise(e));
+    let lines = out.stdout_str();
+    parse_operations(&lines)
+}
+
+fn get_new_command(command: &Command) -> NewCommand {
+    sudo_support(command, |command| {
+        let found = pyre::findall(REGEX, command.output());
+        let misspelled_command = pystr::at(&found, 0);
+        replace_command(command, misspelled_command, &get_operations()).into()
+    })
+}
+
+pub const RULE: RuleDef =
+    RuleDef { enabled_by_default: dnf_available, ..RuleDef::new("dnf_no_such_command", match_, get_new_command) };
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::*;
+
+    const HELP_TEXT: &str = r#"usage: dnf [options] COMMAND
+
+List of Main Commands:
+
+autoremove                remove all unneeded packages that were originally installed as dependencies
+check                     check for problems in the packagedb
+check-update              check for available package upgrades
+clean                     remove cached data
+deplist                   List package's dependencies and what packages provide them
+distro-sync               synchronize installed packages to the latest available versions
+downgrade                 Downgrade a package
+group                     display, or use, the groups information
+help                      display a helpful usage message
+history                   display, or use, the transaction history
+info                      display details about a package or group of packages
+install                   install a package or packages on your system
+list                      list a package or groups of packages
+makecache                 generate the metadata cache
+mark                      mark or unmark installed packages as installed by user.
+provides                  find what package provides the given value
+reinstall                 reinstall a package
+remove                    remove a package or packages from your system
+repolist                  display the configured software repositories
+repoquery                 search for packages matching keyword
+repository-packages       run commands on top of all packages in given repository
+search                    search package details for the given string
+shell                     run an interactive DNF shell
+swap                      run an interactive dnf mod for remove and install one spec
+updateinfo                display advisories about packages
+upgrade                   upgrade a package or packages on your system
+upgrade-minimal           upgrade, but only 'newest' package match which fixes a problem that affects your system
+
+List of Plugin Commands:
+
+builddep                  Install build dependencies for package or spec file
+config-manager            manage dnf configuration options and repositories
+copr                      Interact with Copr repositories.
+debug-dump                dump information about installed rpm packages to file
+debug-restore             restore packages recorded in debug-dump file
+debuginfo-install         install debuginfo packages
+download                  Download package to current directory
+needs-restarting          determine updated binaries that need restarting
+playground                Interact with Playground repository.
+repoclosure               Display a list of unresolved dependencies for repositories
+repograph                 Output a full package dependency graph in dot format
+repomanage                Manage a directory of rpm packages
+reposync                  download all packages from remote repo
+
+Optional arguments:
+  -c [config file], --config [config file]
+                        config file location
+  -q, --quiet           quiet operation
+  -v, --verbose         verbose operation
+  --version             show DNF version and exit
+  --installroot [path]  set install root
+  --nodocs              do not install documentations
+  --noplugins           disable all plugins
+  --enableplugin [plugin]
+                        enable plugins by name
+  --disableplugin [plugin]
+                        disable plugins by name
+  --releasever RELEASEVER
+                        override the value of $releasever in config and repo
+                        files
+  --setopt SETOPTS      set arbitrary config and repo options
+  --skip-broken         resolve depsolve problems by skipping packages
+  -h, --help, --help-cmd
+                        show command help
+  --allowerasing        allow erasing of installed packages to resolve
+                        dependencies
+  -b, --best            try the best available package versions in
+                        transactions.
+  -C, --cacheonly       run entirely from system cache, don't update cache
+  -R [minutes], --randomwait [minutes]
+                        maximum command wait time
+  -d [debug level], --debuglevel [debug level]
+                        debugging output level
+  --debugsolver         dumps detailed solving results into files
+  --showduplicates      show duplicates, in repos, in list/search commands
+  -e ERRORLEVEL, --errorlevel ERRORLEVEL
+                        error output level
+  --obsoletes           enables dnf's obsoletes processing logic for upgrade
+                        or display capabilities that the package obsoletes for
+                        info, list and repoquery
+  --rpmverbosity [debug level name]
+                        debugging output level for rpm
+  -y, --assumeyes       automatically answer yes for all questions
+  --assumeno            automatically answer no for all questions
+  --enablerepo [repo]
+  --disablerepo [repo]
+  --repo [repo], --repoid [repo]
+                        enable just specific repositories by an id or a glob,
+                        can be specified multiple times
+  -x [package], --exclude [package], --excludepkgs [package]
+                        exclude packages by name or glob
+  --disableexcludes [repo], --disableexcludepkgs [repo]
+                        disable excludepkgs
+  --repofrompath [repo,path]
+                        label and path to additional repository, can be
+                        specified multiple times.
+  --noautoremove        disable removal of dependencies that are no longer
+                        used
+  --nogpgcheck          disable gpg signature checking
+  --color COLOR         control whether colour is used
+  --refresh             set metadata as expired before running the command
+  -4                    resolve to IPv4 addresses only
+  -6                    resolve to IPv6 addresses only
+  --destdir DESTDIR, --downloaddir DESTDIR
+                        set directory to copy packages to
+  --downloadonly        only download packages
+  --bugfix              Include bugfix relevant packages, in updates
+  --enhancement         Include enhancement relevant packages, in updates
+  --newpackage          Include newpackage relevant packages, in updates
+  --security            Include security relevant packages, in updates
+  --advisory ADVISORY, --advisories ADVISORY
+                        Include packages needed to fix the given advisory, in
+                        updates
+  --bzs BUGZILLA        Include packages needed to fix the given BZ, in
+                        updates
+  --cves CVES           Include packages needed to fix the given CVE, in
+                        updates
+  --sec-severity {Critical,Important,Moderate,Low}, --secseverity {Critical,Important,Moderate,Low}
+                        Include security relevant packages matching the
+                        severity, in updates
+  --forcearch ARCH      Force the use of an architecture
+"#;
+
+    const DNF_OPERATIONS: &[&str] = &[
+        "autoremove",
+        "check",
+        "check-update",
+        "clean",
+        "deplist",
+        "distro-sync",
+        "downgrade",
+        "group",
+        "help",
+        "history",
+        "info",
+        "install",
+        "list",
+        "makecache",
+        "mark",
+        "provides",
+        "reinstall",
+        "remove",
+        "repolist",
+        "repoquery",
+        "repository-packages",
+        "search",
+        "shell",
+        "swap",
+        "updateinfo",
+        "upgrade",
+        "upgrade-minimal",
+        "builddep",
+        "config-manager",
+        "copr",
+        "debug-dump",
+        "debug-restore",
+        "debuginfo-install",
+        "download",
+        "needs-restarting",
+        "playground",
+        "repoclosure",
+        "repograph",
+        "repomanage",
+        "reposync",
+    ];
+
+    fn invalid_command(command: &str) -> String {
+        format!(
+            "No such command: {command}. Please use /usr/bin/dnf --help\nIt could be a DNF plugin command, try: \"dnf install 'dnf-command({command})'\"\n"
+        )
+    }
+
+    #[test]
+    fn test_match() {
+        for output in [invalid_command("saerch"), invalid_command("isntall")] {
+            assert!(match_(&cmd("dnf", &output)), "{output}");
+        }
+    }
+
+    #[test]
+    fn test_not_match() {
+        for (script, output) in [("pip", invalid_command("isntall")), ("vim", String::new())] {
+            assert!(!match_(&cmd(script, &output)), "{script}");
+        }
+    }
+
+    #[test]
+    fn test_get_operations() {
+        mock_run_stdout(HELP_TEXT);
+        assert_eq!(get_operations(), DNF_OPERATIONS);
+    }
+
+    #[test]
+    fn test_get_new_command() {
+        for (script, output, result) in [
+            ("dnf isntall vim", invalid_command("isntall"), "dnf install vim"),
+            ("dnf saerch vim", invalid_command("saerch"), "dnf search vim"),
+        ] {
+            mock_run_stdout(HELP_TEXT);
+            assert!(get_new_command(&cmd(script, &output)).into_vec().iter().any(|c| c == result), "{script}");
+        }
+    }
+
+    #[test]
+    fn enabled_only_with_dnf() {
+        mock_which(|name| (name == "dnf").then(|| "/usr/bin/dnf".to_string()));
+        assert!((RULE.enabled_by_default)());
+        mock_which(|_| None);
+        assert!(!(RULE.enabled_by_default)());
+    }
+}
