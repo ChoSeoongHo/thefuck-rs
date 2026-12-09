@@ -1,0 +1,39 @@
+[package]
+name = "thefuck"
+version = "3.32.0"
+edition = "2024"
+description = "Magnificent app which corrects your previous console command (Rust port)"
+license = "MIT"
+readme = "README.md"
+
+[lib]
+name = "thefuck"
+path = "src/lib.rs"
+
+[[bin]]
+name = "thefuck"
+path = "src/bin/thefuck.rs"
+
+[[bin]]
+name = "fuck"
+path = "src/bin/fuck.rs"
+
+[[bin]]
+name = "thefuck_firstuse"
+path = "src/bin/thefuck_firstuse.rs"
+
+[dependencies]
+fancy-regex = "0.21"
+serde_json = "1"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+tar = { version = "0.4", default-features = false }
+zip = { version = "9", default-features = false }
+
+[profile.release]
+lto = true
+
+[target."cfg(unix)".dependencies]
+libc = "0.2"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_Console", "Win32_Storage_FileSystem"] }
